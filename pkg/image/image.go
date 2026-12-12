@@ -40,14 +40,32 @@ type Image struct {
 	Services []string `yaml:"services,omitempty"`
 	// Hostname is written to /etc/hostname; empty leaves the package's.
 	Hostname string `yaml:"hostname,omitempty"`
-	// Overlay is a directory, relative to the image's, copied over the
-	// root after the packages are installed. Empty means none.
-	Overlay string `yaml:"overlay,omitempty"`
+	// Overlays are directories, relative to the image's, copied over the
+	// root in order after the packages are installed: a later one wins.
+	Overlays []string `yaml:"overlays,omitempty"`
+	// Users are accounts created in the image, after the overlays (so that
+	// an overlay's /etc/skel is what their homes start from).
+	Users []User `yaml:"users,omitempty"`
 
 	ISO *ISO `yaml:"iso,omitempty"`
 
 	// Dir is the directory the definition was read from. Not in the file.
 	Dir string `yaml:"-"`
+}
+
+// User is an account of the image: a live medium's desktop user.
+type User struct {
+	Name string `yaml:"name"`
+	// FullName is the comment (GECOS) field.
+	FullName string `yaml:"fullname,omitempty"`
+	// Groups are supplementary groups; each must exist in the image.
+	Groups []string `yaml:"groups,omitempty"`
+	// Shell is the login shell; /bin/bash when empty.
+	Shell string `yaml:"shell,omitempty"`
+	// Password is "empty" (no password: anyone at the console logs in)
+	// or "locked" (no password login at all). A live medium has no
+	// secret to put here, so a hash is not accepted.
+	Password string `yaml:"password"`
 }
 
 // ISO is the part of an "iso" image that says how it boots.
@@ -75,6 +93,7 @@ var (
 	labelRE   = regexp.MustCompile(`^[A-Z0-9_]{1,32}$`)
 	pkgRE     = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 	serviceRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._@-]*$`)
+	userRE    = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$`)
 )
 
 // Load reads dir/image.yaml and checks it.
@@ -162,8 +181,34 @@ func (img *Image) Validate() error {
 	if img.Hostname != "" && !nameRE.MatchString(img.Hostname) {
 		bad("hostname %q: lower-case letters, digits and '-' only", img.Hostname)
 	}
-	if img.Overlay != "" && (filepath.IsAbs(img.Overlay) || strings.HasPrefix(filepath.Clean(img.Overlay), "..")) {
-		bad("overlay %q: a directory inside the image's", img.Overlay)
+	for _, o := range img.Overlays {
+		if o == "" || filepath.IsAbs(o) {
+			bad("overlay %q: a path relative to the image's directory", o)
+		}
+	}
+	seen := map[string]bool{}
+	for i, u := range img.Users {
+		if !userRE.MatchString(u.Name) || u.Name == "root" {
+			bad("users[%d].name %q: a login name other than root", i, u.Name)
+		}
+		if seen[u.Name] {
+			bad("users[%d].name %q appears twice", i, u.Name)
+		}
+		seen[u.Name] = true
+		for _, g := range u.Groups {
+			if !userRE.MatchString(g) {
+				bad("users[%d].groups: %q is not a group name", i, g)
+			}
+		}
+		if strings.ContainsAny(u.FullName, ":\n,") {
+			bad("users[%d].fullname: no ':', ',' or newlines", i)
+		}
+		if u.Shell != "" && !filepath.IsAbs(u.Shell) {
+			bad("users[%d].shell %q: an absolute path", i, u.Shell)
+		}
+		if u.Password != "empty" && u.Password != "locked" {
+			bad("users[%d].password %q: empty or locked", i, u.Password)
+		}
 	}
 
 	switch img.Type {
@@ -198,27 +243,27 @@ func (img *Image) Validate() error {
 	return errors.Join(errs...)
 }
 
-// checkDir checks what the definition names inside its directory.
+// checkDir checks what the definition names on the disk.
 func (img *Image) checkDir() error {
-	if img.Overlay == "" {
-		return nil
-	}
-	fi, err := os.Stat(img.OverlayDir())
-	if err != nil {
-		return fmt.Errorf("overlay: %w", err)
-	}
-	if !fi.IsDir() {
-		return fmt.Errorf("overlay %s is not a directory", img.OverlayDir())
+	for _, d := range img.OverlayDirs() {
+		fi, err := os.Stat(d)
+		if err != nil {
+			return fmt.Errorf("overlay: %w", err)
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("overlay %s is not a directory", d)
+		}
 	}
 	return nil
 }
 
-// OverlayDir is the overlay's path, or "" when the image has none.
-func (img *Image) OverlayDir() string {
-	if img.Overlay == "" {
-		return ""
+// OverlayDirs are the overlays' paths, in order.
+func (img *Image) OverlayDirs() []string {
+	var dirs []string
+	for _, o := range img.Overlays {
+		dirs = append(dirs, filepath.Join(img.Dir, o))
 	}
-	return filepath.Join(img.Dir, img.Overlay)
+	return dirs
 }
 
 // FileStem is the output's name without its extension:

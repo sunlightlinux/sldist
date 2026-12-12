@@ -1,0 +1,5 @@
+# /etc/conf.d/getty for the KDE live medium: no virtual console gets a
+# login prompt (SDDM and Plasma have the screen); the serial consoles on
+# the kernel's command line still do, with root logged in, for diagnosis.
+ACTIVE_CONSOLES=""
+SERIAL_DETECT=yes

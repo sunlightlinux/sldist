@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install Sunlight Linux
+Comment=Install Sunlight Linux on this computer
+Icon=system-software-install
+Exec=konsole --hide-menubar -e sudo /usr/bin/slinstaller
+Terminal=false
+Categories=System;

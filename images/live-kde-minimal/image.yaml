@@ -1,0 +1,101 @@
+# live-kde-minimal: a KDE Plasma live medium that installs Sunlight Linux.
+#
+# It boots UEFI only into a Plasma (Wayland) session of the user "live",
+# logged in by SDDM, with NetworkManager for wired and Wi-Fi. The installer
+# opens in Konsole at login and is in the menu as "Install Sunlight
+# Linux". slinstaller sees Plasma and NetworkManager on the live system, so
+# it starts on the Minimal KDE edition and takes the Wi-Fi profiles along.
+#
+# The packages are slinstaller's Minimal KDE edition (pkg/config/edition.go
+# in slinstaller), so that the live medium is what an install gives.
+name: live-kde-minimal
+description: KDE Plasma live medium that installs Sunlight Linux with slinstaller
+type: iso
+version: "2026.12.0"
+arch: x86_64
+
+repos:
+  - https://repo-default.ionutnechita.ro/current
+  - https://repo-default.voidlinux.org/current
+
+packages:
+  # The base and the installer, as on live-minimal.
+  - sunlight-base
+  - slpam
+  - slinstaller
+  - parted
+  - cryptsetup
+  - lvm2
+  - mdadm
+  - openssl
+  - ca-certificates
+  - dracut
+  # The Minimal KDE edition.
+  - plasma-desktop
+  - kwin
+  - sddm
+  - sddm-kcm
+  - breeze
+  - konsole
+  - dolphin
+  - kscreen
+  - powerdevil
+  - plasma-nm
+  - plasma-pa
+  - xdg-desktop-portal-kde
+  - polkit
+  - libei
+  - kf6-kded
+  - xorg-minimal
+  - xorg-fonts
+  - mesa-dri
+  - pipewire
+  - wireplumber
+  - alsa-pipewire
+  - kinfocenter
+  - kde-gtk-config
+  - plasma-disks
+  - plasma-systemmonitor
+  - spectacle
+  - ark
+  - kwrite
+  - gwenview
+  - okular
+  - firefox
+  - bluez
+  - bluedevil
+  - power-profiles-daemon
+  - linux-firmware
+  - wireless-regdb
+  - NetworkManager
+
+services:
+  - polkitd
+  - sddm
+  - bluetoothd
+  - power-profiles-daemon
+  - NetworkManager
+
+hostname: sunlight-live
+
+overlays:
+  # Root on the serial consoles, for diagnosis.
+  - ../../overlays/live-console
+  # SDDM logging "live" in, the installer's launcher, NetworkManager in
+  # place of dhcpcd, PipeWire.
+  - ../../overlays/live-kde
+
+users:
+  - name: live
+    fullname: Live User
+    groups: [wheel, audio, video, input, plugdev, storage, optical, network, bluetooth]
+    password: empty
+
+iso:
+  label: SUNLIGHT_KDE
+  cmdline: fbcon=nodefer
+  entries:
+    - title: Sunlight Linux KDE live
+      console: vga
+    - title: Sunlight Linux KDE live  [serial console]
+      console: serial

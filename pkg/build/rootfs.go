@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/sunlightlinux/sldist/pkg/image"
 )
 
 // installRoot installs pkgs and their dependencies into root with
@@ -220,4 +222,75 @@ func lockRoot(root string) error {
 		return fmt.Errorf("lock root: no root in %s", path)
 	}
 	return os.WriteFile(path, bytes.Join(lines, []byte("\n")), 0o600)
+}
+
+// addUser creates an account in root with useradd, run in the root so
+// that its own groups and /etc/skel are the ones used.
+func (r *runner) addUser(root string, u image.User) error {
+	shell := u.Shell
+	if shell == "" {
+		shell = "/bin/bash"
+	}
+	args := []string{root, "useradd", "-m", "-s", shell}
+	if u.FullName != "" {
+		args = append(args, "-c", u.FullName)
+	}
+	if len(u.Groups) > 0 {
+		args = append(args, "-G", strings.Join(u.Groups, ","))
+	}
+	args = append(args, u.Name)
+	if err := r.run("chroot", args...); err != nil {
+		return fmt.Errorf("user %s: %w", u.Name, err)
+	}
+	// useradd leaves the password locked ("!"); empty lets the account
+	// in without one.
+	if u.Password == "empty" {
+		if err := r.run("chroot", root, "passwd", "-d", u.Name); err != nil {
+			return fmt.Errorf("user %s: %w", u.Name, err)
+		}
+	}
+	return nil
+}
+
+// chmodAll sets the mode of every regular file directly in dir, if dir
+// exists.
+func chmodAll(dir string, mode os.FileMode) error {
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() {
+			if err := os.Chmod(filepath.Join(dir, e.Name()), mode); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkLinks makes sure that every absolute symlink of the overlay src
+// leads to something in root: a link to a file the image's packages do
+// not ship would be copied in silently and do nothing.
+func checkLinks(src, root string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink == 0 {
+			return err
+		}
+		target, err := os.Readlink(path)
+		if err != nil {
+			return err
+		}
+		if !filepath.IsAbs(target) {
+			return nil
+		}
+		if _, err := os.Stat(filepath.Join(root, target)); err != nil {
+			rel, _ := filepath.Rel(src, path)
+			return fmt.Errorf("overlay %s: /%s -> %s: no such file in the image", src, rel, target)
+		}
+		return nil
+	})
 }

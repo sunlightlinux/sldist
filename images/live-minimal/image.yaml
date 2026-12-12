@@ -34,7 +34,10 @@ packages:
   - dracut
 
 hostname: sunlight-live
-overlay: overlay
+# Root logged in on the consoles, slinstaller started on the one the
+# boot entry names.
+overlays:
+  - ../../overlays/live-console
 
 iso:
   label: SUNLIGHT

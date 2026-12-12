@@ -1,0 +1,3 @@
+# The live medium's user runs the installer, which needs root. There is
+# no password to ask for: the account has none.
+live ALL=(ALL:ALL) NOPASSWD: ALL

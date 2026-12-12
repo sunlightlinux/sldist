@@ -13,9 +13,14 @@ directory of their own. The build host needs `xbps` and nothing else.
 | Image | Type | What it is |
 |---|---|---|
 | [`live-minimal`](images/live-minimal/image.yaml) | ISO, UEFI | a console live medium: root logged in on the console, [slinstaller](https://github.com/sunlightlinux/slinstaller) started there |
+| [`live-kde-minimal`](images/live-kde-minimal/image.yaml) | ISO, UEFI | a KDE Plasma (Wayland) live medium with slinstaller's Minimal KDE packages: the user `live` logged in by SDDM, the installer in Konsole at login and in the menu |
 
-More are planned: a KDE Plasma live medium, a container base (OCI) and a
-WSL root file system.
+More are planned: a container base (OCI) and a WSL root file system.
+
+Files that more than one image needs are kept once, under `overlays/`:
+`live-console` (root logged in on the consoles, slinstaller started on
+the one the boot entry names) and `live-kde` (SDDM's autologin, the
+installer's launcher, NetworkManager in place of dhcpcd, PipeWire).
 
 ## Usage
 
@@ -49,7 +54,8 @@ from the repositories it names (and `-repo`), and nothing else.
 ## How an ISO is built
 
 1. **Root**: `xbps-install -S -i -r <root>` of the packages and their
-   dependencies; then the overlay, the services to enable (linked into
+   dependencies; then the overlays (an absolute symlink in one must lead
+   to a file in the image), the users, the services to enable (linked into
    `/etc/slinit.d/boot.d`, as `slinitctl enable` would), the hostname, an
    empty `/etc/machine-id` (slinit-services writes one at first boot) and
    root's password locked.
@@ -79,7 +85,12 @@ repos:                        # in order: xbps takes a package from the first th
 packages: [sunlight-base, slinstaller, dracut]
 services: []                  # slinit services to enable
 hostname: sunlight-live       # optional
-overlay: overlay              # optional: a directory copied over the root
+overlays:                     # optional: directories copied over the root, in order
+  - ../../overlays/live-console
+users:                        # optional: accounts, created after the overlays
+  - name: live
+    groups: [wheel, audio, video]
+    password: empty           # empty or locked; a live medium has no secret to hold
 iso:
   label: SUNLIGHT             # the volume label, A-Z 0-9 _
   cmdline: fbcon=nodefer      # added to every entry

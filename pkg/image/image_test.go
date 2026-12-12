@@ -18,6 +18,10 @@ repos:
 packages: [sunlight-base, slinstaller, dracut]
 services: [sshd]
 hostname: sunlight-live
+users:
+  - name: live
+    groups: [wheel, audio]
+    password: empty
 iso:
   label: SUNLIGHT
   cmdline: fbcon=nodefer
@@ -55,8 +59,17 @@ func TestParseRefuses(t *testing.T) {
 		{"relative repo", "  - https://repo-default.voidlinux.org/current", "  - repo/current", "absolute path"},
 		{"bad package", "packages: [sunlight-base, slinstaller, dracut]", "packages: [sunlight-base, \"rm -rf\"]", "not a package name"},
 		{"no packages", "packages: [sunlight-base, slinstaller, dracut]", "packages: []", "packages is empty"},
+		{"duplicate user", "    password: empty\n", "    password: empty\n  - name: live\n    password: locked\n", "appears twice"},
 		{"bad service", "services: [sshd]", "services: [../sshd]", "not a service name"},
-		{"overlay escapes", "hostname: sunlight-live", "hostname: sunlight-live\noverlay: ../x", "inside the image"},
+		{"absolute overlay", "hostname: sunlight-live", "hostname: sunlight-live\noverlays: [/etc]", "relative to the image"},
+		{"old overlay key", "hostname: sunlight-live", "hostname: sunlight-live\noverlay: x", "field overlay not found"},
+		{"root user", "  - name: live", "  - name: root", "other than root"},
+		{"bad user", "  - name: live", "  - name: Live", "other than root"},
+		{"bad group", "groups: [wheel, audio]", "groups: [wheel, \"a b\"]", "not a group name"},
+		{"password hash", "password: empty", "password: $6$x$y", "empty or locked"},
+		{"no password", "    password: empty\n", "", "empty or locked"},
+		{"relative shell", "password: empty", "password: empty\n    shell: bash", "an absolute path"},
+		{"colon in fullname", "password: empty", "password: empty\n    fullname: \"a:b\"", "fullname"},
 		{"bad type", "type: iso", "type: oci", "only iso"},
 		{"bad label", "label: SUNLIGHT", "label: sunlight live", "iso.label"},
 		{"bad console", "console: vga", "console: hdmi", "vga or serial"},
@@ -105,24 +118,39 @@ func TestLoadOverlay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(good + "overlay: overlay\n")
+	write(good + "overlays: [overlay, ../shared]\n")
 	if _, err := Load(dir); err == nil {
 		t.Fatal("a missing overlay was accepted")
 	}
 	if err := os.Mkdir(filepath.Join(dir, "overlay"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := Load(dir); err == nil {
+		t.Fatal("a missing second overlay was accepted")
+	}
+	shared := filepath.Join(filepath.Dir(dir), "shared")
+	if err := os.WriteFile(shared, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "not a directory") {
+		t.Fatalf("an overlay that is a file: %v", err)
+	}
+	os.Remove(shared)
+	if err := os.Mkdir(shared, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(shared) })
 	img, err := Load(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if img.OverlayDir() != filepath.Join(dir, "overlay") {
-		t.Fatalf("OverlayDir = %q", img.OverlayDir())
+	if d := img.OverlayDirs(); len(d) != 2 || d[0] != filepath.Join(dir, "overlay") || d[1] != shared {
+		t.Fatalf("OverlayDirs = %q", d)
 	}
 	write(good)
 	img, err = Load(dir)
-	if err != nil || img.OverlayDir() != "" {
-		t.Fatalf("no overlay: %v %q", err, img.OverlayDir())
+	if err != nil || len(img.OverlayDirs()) != 0 {
+		t.Fatalf("no overlay: %v %q", err, img.OverlayDirs())
 	}
 }
 

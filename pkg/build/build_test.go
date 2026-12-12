@@ -260,3 +260,46 @@ func TestMakeAndMoveFile(t *testing.T) {
 		t.Fatal("source left behind")
 	}
 }
+
+func TestCheckLinks(t *testing.T) {
+	src, root := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "etc"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mkfile(t, filepath.Join(root, "usr/share/x.conf"), "")
+	if err := os.Symlink("/usr/share/x.conf", filepath.Join(src, "etc/x.conf")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("relative", filepath.Join(src, "etc/rel")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLinks(src, root); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/usr/share/missing.conf", filepath.Join(src, "etc/missing.conf")); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkLinks(src, root); err == nil || !strings.Contains(err.Error(), "/etc/missing.conf -> /usr/share/missing.conf") {
+		t.Fatalf("checkLinks = %v", err)
+	}
+}
+
+func TestChmodAll(t *testing.T) {
+	dir := t.TempDir()
+	if err := chmodAll(filepath.Join(dir, "none"), 0o440); err != nil {
+		t.Fatal(err)
+	}
+	mkfile(t, filepath.Join(dir, "live"), "x")
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := chmodAll(dir, 0o440); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, "live")); fi.Mode().Perm() != 0o440 {
+		t.Errorf("live: %v", fi.Mode())
+	}
+	if fi, _ := os.Stat(filepath.Join(dir, "sub")); fi.Mode().Perm() != 0o755 {
+		t.Errorf("a directory was changed: %v", fi.Mode())
+	}
+}

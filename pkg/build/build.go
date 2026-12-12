@@ -112,7 +112,7 @@ func Build(img *image.Image, o Options) (string, error) {
 	if err := r.installRoot(root, cache, o.Keys, repos, img.Packages); err != nil {
 		return "", err
 	}
-	if err := configure(img, root); err != nil {
+	if err := r.configure(img, root); err != nil {
 		return "", err
 	}
 	kver, err := kernelVersion(root)
@@ -168,10 +168,24 @@ func Build(img *image.Image, o Options) (string, error) {
 }
 
 // configure applies what the definition says on top of the packages.
-func configure(img *image.Image, root string) error {
-	if dir := img.OverlayDir(); dir != "" {
+func (r *runner) configure(img *image.Image, root string) error {
+	for _, dir := range img.OverlayDirs() {
 		if err := copyOverlay(dir, root); err != nil {
 			return fmt.Errorf("overlay: %w", err)
+		}
+	}
+	for _, dir := range img.OverlayDirs() {
+		if err := checkLinks(dir, root); err != nil {
+			return err
+		}
+	}
+	// sudo ignores a drop-in that others can write; git keeps no 0440.
+	if err := chmodAll(filepath.Join(root, "etc/sudoers.d"), 0o440); err != nil {
+		return err
+	}
+	for _, u := range img.Users {
+		if err := r.addUser(root, u); err != nil {
+			return err
 		}
 	}
 	for _, s := range img.Services {

@@ -1,0 +1,5 @@
+# NetworkManager configures the network on the live medium, and it and
+# dhcpcd must not both run on one interface. dhcpcd's package enables it
+# through /usr/lib/slinit.d/boot.d, which slinitctl disable cannot undo;
+# a service of the same name here wins, and an internal one runs nothing.
+type = internal
