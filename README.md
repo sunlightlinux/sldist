@@ -1,0 +1,108 @@
+# sldist
+
+Builds the images of Sunlight Linux from their definitions: one
+directory per image under `images/`, with an `image.yaml` that says what
+goes in and what comes out, and one command, `sldist`, that turns it into
+the image.
+
+Everything in an image comes from xbps packages: the root is installed
+with `xbps-install` from the repositories the definition names, and the
+tools that put an ISO together are installed the same way into a
+directory of their own. The build host needs `xbps` and nothing else.
+
+| Image | Type | What it is |
+|---|---|---|
+| [`live-minimal`](images/live-minimal/image.yaml) | ISO, UEFI | a console live medium: root logged in on the console, [slinstaller](https://github.com/sunlightlinux/slinstaller) started there |
+
+More are planned: a KDE Plasma live medium, a container base (OCI) and a
+WSL root file system.
+
+## Usage
+
+```sh
+go build -o sldist ./cmd/sldist
+./sldist check                         # every images/*/image.yaml
+sudo ./sldist build images/live-minimal
+```
+
+`build` runs as root on a Sunlight (or Void) machine: it installs into a
+root directory, runs `chroot` and makes bind mounts. It writes to
+`./work` (the roots and a package cache kept between builds) and to
+`./out`:
+
+| File | |
+|---|---|
+| `<name>-<version>-<arch>.iso` | the image |
+| `….iso.sha256` | its SHA-256, in `sha256sum`'s format |
+| `<name>-<version>-<arch>.manifest.json` | the kernel, the repositories and every package in the image, with versions |
+
+| Flag | Default | |
+|---|---|---|
+| `-work` | `work` | work directory |
+| `-out` | `out` | output directory |
+| `-repo` | none | a repository searched ahead of the image's own, e.g. a mirror on the LAN; repeatable |
+| `-keys` | `/var/db/xbps/keys` | the xbps signing keys the build trusts; they are copied into the roots |
+
+The host's own repository configuration is ignored: an image is built
+from the repositories it names (and `-repo`), and nothing else.
+
+## How an ISO is built
+
+1. **Root**: `xbps-install -S -i -r <root>` of the packages and their
+   dependencies; then the overlay, the services to enable (linked into
+   `/etc/slinit.d/boot.d`, as `slinitctl enable` would), the hostname, an
+   empty `/etc/machine-id` (slinit-services writes one at first boot) and
+   root's password locked.
+2. **Live initramfs**: dracut with `dmsquash-live`, run in the root, so
+   that the kernel modules and dracut's own modules are the image's.
+3. **Tools root**: `squashfs-tools`, `xorriso`, `mtools`, `dosfstools`
+   and `grub-x86_64-efi`, installed into a second root.
+4. **ISO**, in the tools root: a zstd squashfs of the root, a standalone
+   GRUB (`BOOTX64.EFI`) on a small FAT image, and `xorriso`, which makes
+   that image the El Torito EFI boot image and a GPT partition, so the
+   ISO boots from a CD and from a USB stick. UEFI only, like Sunlight.
+
+The live system boots the squashfs with dracut's `dmsquash-live`, found by
+the ISO's volume label, with a writable overlay in memory.
+
+## image.yaml
+
+```yaml
+name: live-minimal            # lower case, digits, '-'
+description: …
+type: iso                     # only iso so far
+version: "2026.12.0"          # a string; quote it
+arch: x86_64
+repos:                        # in order: xbps takes a package from the first that has it
+  - https://repo-default.ionutnechita.ro/current
+  - https://repo-default.voidlinux.org/current
+packages: [sunlight-base, slinstaller, dracut]
+services: []                  # slinit services to enable
+hostname: sunlight-live       # optional
+overlay: overlay              # optional: a directory copied over the root
+iso:
+  label: SUNLIGHT             # the volume label, A-Z 0-9 _
+  cmdline: fbcon=nodefer      # added to every entry
+  entries:                    # GRUB menu; the first is the default
+    - title: Install Sunlight Linux  [VGA console]
+      console: vga            # vga or serial: the one that becomes /dev/console
+      args: sldist.installer=tty1
+```
+
+A key `sldist` does not know is an error, not something it ignores.
+`sldist check` reads every definition and its overlay without building.
+
+## Development
+
+```sh
+gofmt -l . && go vet ./... && go test ./...
+```
+
+The unit tests need neither root nor xbps. A build is tested by booting
+its ISO in QEMU with OVMF (UEFI firmware).
+
+Commits are signed off (`git commit -s`).
+
+## Licence
+
+Apache 2.0; see [LICENSE](LICENSE).

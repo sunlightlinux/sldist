@@ -1,0 +1,10 @@
+# getty — slinit-services' getty for the live medium (sldist): the same
+# service, but root is logged in without a password. It shadows
+# /usr/lib/slinit.d/getty, since slinit reads /etc/slinit.d first.
+type = process
+command = /usr/libexec/sldist/live-getty $1
+start-when-idle = yes
+pre-start-command = /usr/bin/stty -F /dev/$1 opost onlcr
+new-session = yes
+depends-on: misc
+restart = true

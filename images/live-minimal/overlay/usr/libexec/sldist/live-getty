@@ -1,0 +1,17 @@
+#!/bin/sh
+# live-getty <tty> — agetty logging root in on its own, for the live
+# medium. The arguments are slinit-services' getty's: a virtual console
+# at 38400 with TERM=linux, anything else at 115200 with vt100.
+tty=${1#/dev/}
+case "$tty" in
+"")
+	echo "live-getty: no terminal given" >&2
+	exit 1
+	;;
+tty[0-9]*)
+	exec /usr/bin/agetty --autologin root --noclear "$tty" 38400 linux
+	;;
+*)
+	exec /usr/bin/agetty --autologin root --noclear 115200 "$tty" vt100
+	;;
+esac

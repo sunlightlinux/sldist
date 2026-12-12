@@ -1,0 +1,54 @@
+# live-minimal: a console live medium that installs Sunlight Linux.
+#
+# It boots UEFI only, logs root in on the console and starts slinstaller
+# there (on the console the boot entry names, see sldist.installer below).
+# Leaving the installer drops to a root shell; `slinstaller` starts it
+# again. Nothing is installed until slinstaller is told which disk to use.
+name: live-minimal
+description: Console live medium that installs Sunlight Linux with slinstaller
+type: iso
+version: "2026.12.0"
+arch: x86_64
+
+# The Sunlight mirror first (slinit, sunlight-base, the kernel), then Void
+# for everything else.
+repos:
+  - https://repo-default.ionutnechita.ro/current
+  - https://repo-default.voidlinux.org/current
+
+packages:
+  # The base: slinit, its services, the kernel (linux-next-full) and
+  # Void's base system without runit.
+  - sunlight-base
+  - slpam
+  # The installer, with what it needs on the live system for every layout
+  # it offers (slinstaller's doc/packaging.md, section 2).
+  - slinstaller
+  - parted
+  - cryptsetup
+  - lvm2
+  - mdadm
+  - openssl
+  - ca-certificates
+  # The live initramfs: dmsquash-live finds the squashfs on the medium.
+  - dracut
+
+hostname: sunlight-live
+overlay: overlay
+
+iso:
+  label: SUNLIGHT
+  # No deferred console takeover: the console shows the boot from the
+  # first line (Plymouth is not on the medium).
+  cmdline: fbcon=nodefer
+  entries:
+    - title: Install Sunlight Linux  [VGA console]
+      console: vga
+      args: sldist.installer=tty1
+    - title: Install Sunlight Linux  [serial console]
+      console: serial
+      args: sldist.installer=ttyS0
+    - title: Live shell, no installer  [VGA console]
+      console: vga
+    - title: Live shell, no installer  [serial console]
+      console: serial
