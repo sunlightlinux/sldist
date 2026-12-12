@@ -91,6 +91,8 @@ users:                        # optional: accounts, created after the overlays
   - name: live
     groups: [wheel, audio, video]
     password: empty           # empty or locked; a live medium has no secret to hold
+plasma:                       # optional, for a KDE Plasma image
+  dark: true                  # Breeze Dark by default, as slinstaller sets it
 iso:
   label: SUNLIGHT             # the volume label, A-Z 0-9 _
   cmdline: fbcon=nodefer      # added to every entry

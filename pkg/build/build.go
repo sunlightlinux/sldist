@@ -183,6 +183,11 @@ func (r *runner) configure(img *image.Image, root string) error {
 	if err := chmodAll(filepath.Join(root, "etc/sudoers.d"), 0o440); err != nil {
 		return err
 	}
+	if img.Plasma != nil && img.Plasma.Dark {
+		if err := plasmaDark(root); err != nil {
+			return err
+		}
+	}
 	for _, u := range img.Users {
 		if err := r.addUser(root, u); err != nil {
 			return err

@@ -47,6 +47,9 @@ type Image struct {
 	// an overlay's /etc/skel is what their homes start from).
 	Users []User `yaml:"users,omitempty"`
 
+	// Plasma sets up a KDE Plasma image's defaults.
+	Plasma *Plasma `yaml:"plasma,omitempty"`
+
 	ISO *ISO `yaml:"iso,omitempty"`
 
 	// Dir is the directory the definition was read from. Not in the file.
@@ -66,6 +69,13 @@ type User struct {
 	// or "locked" (no password login at all). A live medium has no
 	// secret to put here, so a hash is not accepted.
 	Password string `yaml:"password"`
+}
+
+// Plasma is the defaults of a KDE Plasma image.
+type Plasma struct {
+	// Dark makes Breeze Dark the default look, for KDE and GTK programs,
+	// as slinstaller does on an installed Minimal KDE system.
+	Dark bool `yaml:"dark,omitempty"`
 }
 
 // ISO is the part of an "iso" image that says how it boots.

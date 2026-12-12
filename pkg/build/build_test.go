@@ -303,3 +303,36 @@ func TestChmodAll(t *testing.T) {
 		t.Errorf("a directory was changed: %v", fi.Mode())
 	}
 }
+
+func TestPlasmaDark(t *testing.T) {
+	root := t.TempDir()
+	if err := plasmaDark(root); err == nil || !strings.Contains(err.Error(), "breeze") {
+		t.Fatalf("no color scheme: %v", err)
+	}
+	mkfile(t, filepath.Join(root, darkColors), "[ColorEffects:Disabled]\r\nColor=56,56,56\n\n[General]\nName=Breeze Dark\nName[ro]=Breeze întunecat\n\n[KDE]\ncontrast=4\n\n[Colors:Window]\nBackgroundNormal=32,35,38\n")
+	mkfile(t, filepath.Join(root, "etc/gtk-4.0/settings.ini"), "mine\n")
+	if err := plasmaDark(root); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(root, "etc/xdg/kdeglobals"))
+	got := string(b)
+	for _, want := range []string{
+		"[General]\nColorScheme=BreezeDark\n",
+		"LookAndFeelPackage=org.kde.breezedark.desktop\ncontrast=4\n",
+		"\n[ColorEffects:Disabled]\nColor=56,56,56\n",
+		"\n[Colors:Window]\nBackgroundNormal=32,35,38\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("kdeglobals lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Name=") || strings.Count(got, "[General]") != 1 || strings.Count(got, "[KDE]") != 1 {
+		t.Errorf("the scheme's [General] or a second [KDE] came through:\n%s", got)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "etc/gtk-3.0/settings.ini")); string(b) != gtkDark {
+		t.Errorf("gtk-3.0 = %q", b)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "etc/gtk-4.0/settings.ini")); string(b) != "mine\n" {
+		t.Errorf("an overlay's settings.ini was replaced: %q", b)
+	}
+}

@@ -85,6 +85,10 @@ overlays:
   # place of dhcpcd, PipeWire.
   - ../../overlays/live-kde
 
+# Breeze Dark by default, as slinstaller sets it on the installed system.
+plasma:
+  dark: true
+
 users:
   - name: live
     fullname: Live User
