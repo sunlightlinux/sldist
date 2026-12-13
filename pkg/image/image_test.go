@@ -305,3 +305,20 @@ func TestParseWSLRefuses(t *testing.T) {
 		t.Fatalf("wsl section on iso: %v", err)
 	}
 }
+
+func TestParseNoExtract(t *testing.T) {
+	ok := strings.Replace(goodOCI, "packages:", "noextract: [/usr/share/man/*, \"!/usr/share/man/man1/x.1\"]\npackages:", 1)
+	img, err := Parse(strings.NewReader(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(img.NoExtract) != 2 || img.NoExtract[1] != "!/usr/share/man/man1/x.1" {
+		t.Fatalf("noextract = %q", img.NoExtract)
+	}
+	for _, bad := range []string{"usr/share/man/*", "\"!usr/share\"", "\"/a\\nnoextract=/usr/bin/*\""} {
+		y := strings.Replace(goodOCI, "packages:", "noextract: ["+bad+"]\npackages:", 1)
+		if _, err := Parse(strings.NewReader(y)); err == nil || !strings.Contains(err.Error(), "noextract") {
+			t.Errorf("noextract %s: %v", bad, err)
+		}
+	}
+}

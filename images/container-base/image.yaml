@@ -43,6 +43,16 @@ packages:
   - ca-certificates
   - xbps
 
+# Not unpacked: manuals, info pages, documentation and translations, of
+# no use in a container that runs in the C.UTF-8 locale. The patterns go
+# into the image's /etc/xbps.d too, so `xbps-install` in a container
+# leaves out the same files.
+noextract:
+  - /usr/share/man/*
+  - /usr/share/info/*
+  - /usr/share/doc/*
+  - /usr/share/locale/*
+
 overlays:
   - ../../overlays/container
 

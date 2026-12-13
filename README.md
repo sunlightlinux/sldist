@@ -14,7 +14,7 @@ directory of their own. The build host needs `xbps` and nothing else.
 |---|---|---|
 | [`live-minimal`](images/live-minimal/image.yaml) | ISO, UEFI | a console live medium: root logged in on the console, [slinstaller](https://github.com/sunlightlinux/slinstaller) started there |
 | [`live-kde-minimal`](images/live-kde-minimal/image.yaml) | ISO, UEFI | a KDE Plasma (Wayland) live medium with slinstaller's Minimal KDE packages: the user `live` logged in by SDDM, the installer in Konsole at login and in the menu |
-| [`container-base`](images/container-base/image.yaml) | OCI | the smallest useful Sunlight container: the base userland and xbps, set up for the Sunlight mirror and Void; no kernel, no init |
+| [`container-base`](images/container-base/image.yaml) | OCI | the smallest useful Sunlight container: the base userland and xbps, set up for the Sunlight mirror and Void; no kernel, no init, no manuals or translations |
 | [`wsl-base`](images/wsl-base/image.yaml) | WSL | Sunlight Linux for the Windows Subsystem for Linux: the base userland, xbps, sudo and slinit as the service manager; the first shell creates the user |
 
 Files that more than one image needs are kept once, under `overlays/`:
@@ -142,6 +142,9 @@ repos:                        # in order: xbps takes a package from the first th
   - https://repo-default.ionutnechita.ro/current
   - https://repo-default.voidlinux.org/current
 packages: [sunlight-base, slinstaller, dracut]
+noextract:                    # optional: files of the packages left out, xbps.d(5) patterns;
+  - /usr/share/man/*          # also written to the image's /etc/xbps.d, so later installs
+  - "!/usr/share/man/man1/x.1" # leave out the same; '!' brings a file back
 services: []                  # slinit services to enable
 hostname: sunlight-live       # optional
 overlays:                     # optional: directories copied over the root, in order

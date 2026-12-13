@@ -32,6 +32,32 @@ func (r *runner) installRoot(root, cache, keysDir string, repos, pkgs []string) 
 	return r.run("xbps-install", args...)
 }
 
+// noExtractConf is the file of the image's noextract patterns, in its
+// /etc/xbps.d.
+const noExtractConf = "etc/xbps.d/20-sldist-noextract.conf"
+
+// writeNoExtract writes the image's noextract patterns into root's
+// /etc/xbps.d before anything is installed there: xbps-install -r reads
+// its configuration from the root it installs into, so it leaves the
+// files out of the build, and of every later install in the image.
+func writeNoExtract(root string, patterns []string) error {
+	if len(patterns) == 0 {
+		return nil
+	}
+	var b strings.Builder
+	b.WriteString("# Written by sldist from the image's noextract: files of the packages\n" +
+		"# that are not unpacked (xbps.d(5)). Delete this file to have them,\n" +
+		"# then reinstall a package (xbps-install -f) to get its files back.\n")
+	for _, p := range patterns {
+		b.WriteString("noextract=" + p + "\n")
+	}
+	p := filepath.Join(root, noExtractConf)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(p, []byte(b.String()), 0o644)
+}
+
 // copyKeys copies the xbps signing keys (*.plist) of src into dst.
 func copyKeys(src, dst string) error {
 	keys, err := filepath.Glob(filepath.Join(src, "*.plist"))

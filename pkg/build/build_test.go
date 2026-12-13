@@ -336,3 +336,29 @@ func TestPlasmaDark(t *testing.T) {
 		t.Errorf("an overlay's settings.ini was replaced: %q", b)
 	}
 }
+
+func TestWriteNoExtract(t *testing.T) {
+	root := t.TempDir()
+	if err := writeNoExtract(root, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, noExtractConf)); !os.IsNotExist(err) {
+		t.Fatalf("a file without patterns: %v", err)
+	}
+	if err := writeNoExtract(root, []string{"/usr/share/man/*", "!/usr/share/man/man1/x.1"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(root, noExtractConf))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, l := range strings.Split(string(data), "\n") {
+		if l != "" && !strings.HasPrefix(l, "#") {
+			keys = append(keys, l)
+		}
+	}
+	if len(keys) != 2 || keys[0] != "noextract=/usr/share/man/*" || keys[1] != "noextract=!/usr/share/man/man1/x.1" {
+		t.Fatalf("lines = %q", keys)
+	}
+}

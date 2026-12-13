@@ -38,6 +38,13 @@ type Image struct {
 	Repos []string `yaml:"repos"`
 	// Packages are installed with their dependencies.
 	Packages []string `yaml:"packages"`
+	// NoExtract are xbps noextract patterns: files of the packages that
+	// are not unpacked into the image (manuals, translations). A pattern
+	// is an absolute path with shell wildcards; one starting with '!'
+	// brings back what an earlier one left out. They are written to the
+	// image's /etc/xbps.d, so that the packages installed in it later
+	// leave out the same files.
+	NoExtract []string `yaml:"noextract,omitempty"`
 	// Services are slinit services to enable, as `slinitctl enable` would.
 	// Not for a container, which runs no init.
 	Services []string `yaml:"services,omitempty"`
@@ -236,6 +243,11 @@ func (img *Image) Validate() error {
 	for _, p := range img.Packages {
 		if !pkgRE.MatchString(p) {
 			bad("package %q is not a package name", p)
+		}
+	}
+	for _, p := range img.NoExtract {
+		if !strings.HasPrefix(strings.TrimPrefix(p, "!"), "/") || strings.ContainsAny(p, "\n\r") {
+			bad("noextract %q: an absolute path pattern, or '!' and one", p)
 		}
 	}
 	for _, s := range img.Services {

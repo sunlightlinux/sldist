@@ -70,10 +70,12 @@ type Manifest struct {
 	Type    string `json:"type"`
 	Kernel  string `json:"kernel,omitempty"`
 	// Ref is a container image's name, <repository>:<version>.
-	Ref      string    `json:"ref,omitempty"`
-	Built    time.Time `json:"built"`
-	Repos    []string  `json:"repos"`
-	Packages []Package `json:"packages"`
+	Ref   string    `json:"ref,omitempty"`
+	Built time.Time `json:"built"`
+	Repos []string  `json:"repos"`
+	// NoExtract are the files of the packages left out of the image.
+	NoExtract []string  `json:"noextract,omitempty"`
+	Packages  []Package `json:"packages"`
 }
 
 // Build builds img and returns the image's path.
@@ -119,6 +121,9 @@ func Build(img *image.Image, o Options) (string, error) {
 		}
 	}
 
+	if err := writeNoExtract(root, img.NoExtract); err != nil {
+		return "", err
+	}
 	r.logf("root: %d packages from %d repositories", len(img.Packages), len(repos))
 	if err := r.installRoot(root, cache, o.Keys, repos, img.Packages); err != nil {
 		return "", err
@@ -137,7 +142,7 @@ func Build(img *image.Image, o Options) (string, error) {
 	m := Manifest{
 		Name: img.Name, Version: img.Version, Arch: img.Arch, Type: img.Type,
 		Built: time.Now().UTC().Truncate(time.Second),
-		Repos: img.Repos, Packages: pkgs,
+		Repos: img.Repos, NoExtract: img.NoExtract, Packages: pkgs,
 	}
 	stem := filepath.Join(o.Out, img.FileStem())
 	var result string
