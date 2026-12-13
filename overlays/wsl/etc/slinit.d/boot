@@ -1,0 +1,15 @@
+# boot, for WSL: what slinit starts there (sldist's WSL overlay, in place
+# of slinit-services' /usr/lib/slinit.d/boot).
+#
+# WSL's own init is PID 1 and has set the machine up: the kernel, the
+# mounts, the network, the console. slinit runs beside it as the system's
+# service manager (/usr/libexec/sldist/wsl-boot), and starts the journal
+# and what the administrator enabled (/etc/slinit.d/boot.d):
+#     sudo slinitctl enable sshd
+# Not the rest of slinit-services' "system" (gettys, logind, udev), and
+# not what packages enable by default (/usr/lib/slinit.d/boot.d): that
+# is dhcpcd among others, and WSL has configured the network already.
+type = internal
+depends-on: local.target
+waits-for: journald
+waits-for.d: /etc/slinit.d/boot.d

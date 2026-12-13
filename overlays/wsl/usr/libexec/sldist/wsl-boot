@@ -1,0 +1,15 @@
+#!/bin/sh
+# wsl-boot: WSL runs this as root each time it starts the distribution
+# ([boot] command in /etc/wsl.conf). It starts slinit as the system's
+# service manager. WSL's init stays PID 1, so slinit is not: -m makes it
+# the system manager all the same (its socket is /run/slinit.socket, and
+# slinitctl as root talks to it). slinit starts "boot", which in this
+# distribution is /etc/slinit.d/boot.
+#
+# setsid -f: slinit runs in a session of its own, and this script returns
+# at once, whatever WSL does with the command's process.
+if pgrep -x slinit >/dev/null 2>&1; then
+	exit 0
+fi
+exec /usr/bin/setsid -f /usr/bin/slinit -m --log-file /var/log/slinit.log \
+	</dev/null >/dev/null 2>&1

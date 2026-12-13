@@ -26,8 +26,9 @@ const FileName = "image.yaml"
 type Image struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
-	// Type is the output format: "iso" (a UEFI live medium) or "oci"
-	// (a container image, as an OCI archive).
+	// Type is the output format: "iso" (a UEFI live medium), "oci" (a
+	// container image, as an OCI archive) or "wsl" (a distribution for the
+	// Windows Subsystem for Linux, as a .wsl file).
 	Type    string `yaml:"type"`
 	Version string `yaml:"version"`
 	Arch    string `yaml:"arch"`
@@ -55,6 +56,7 @@ type Image struct {
 
 	ISO *ISO `yaml:"iso,omitempty"`
 	OCI *OCI `yaml:"oci,omitempty"`
+	WSL *WSL `yaml:"wsl,omitempty"`
 
 	// Dir is the directory the definition was read from. Not in the file.
 	Dir string `yaml:"-"`
@@ -126,12 +128,28 @@ type OCI struct {
 	Labels map[string]string `yaml:"labels,omitempty"`
 }
 
+// WSL is the part of a "wsl" image that says how WSL installs and starts
+// it. sldist writes /etc/wsl-distribution.conf and /etc/wsl.conf from it.
+type WSL struct {
+	// Name is the distribution's default name in WSL (oobe.defaultName):
+	// what `wsl -d` takes and the Start menu shows.
+	Name string `yaml:"name"`
+	// OOBE is the program WSL runs the first time a shell is opened, as
+	// root (oobe.command): it creates the user. When it is set, WSL
+	// starts the distribution as uid 1000, the user it is to create.
+	OOBE string `yaml:"oobe,omitempty"`
+	// Boot is the command WSL runs as root each time the distribution
+	// starts ([boot] command in /etc/wsl.conf).
+	Boot string `yaml:"boot,omitempty"`
+}
+
 var (
 	repoRE   = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$`)
 	tagRE    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 	envRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 	ociUser  = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$|^[0-9]+(?::[0-9]+)?$`)
 	labelKey = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+	wslName  = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 )
 
 var (
@@ -263,6 +281,9 @@ func (img *Image) Validate() error {
 		if img.OCI != nil {
 			bad("an oci section is for type oci")
 		}
+		if img.WSL != nil {
+			bad("a wsl section is for type wsl")
+		}
 		if img.ISO == nil {
 			bad("type iso needs an iso section")
 			break
@@ -289,8 +310,10 @@ func (img *Image) Validate() error {
 		}
 	case "oci":
 		img.validateOCI(bad)
+	case "wsl":
+		img.validateWSL(bad)
 	default:
-		bad("type %q: iso or oci", img.Type)
+		bad("type %q: iso, oci or wsl", img.Type)
 	}
 	return errors.Join(errs...)
 }
@@ -309,6 +332,9 @@ func (img *Image) validateOCI(bad func(string, ...any)) {
 	}
 	if img.Plasma != nil {
 		bad("plasma: not for a container")
+	}
+	if img.WSL != nil {
+		bad("a wsl section is for type wsl")
 	}
 	// The version is the tag, which has a narrower syntax.
 	if !tagRE.MatchString(img.Version) {
@@ -346,6 +372,41 @@ func (img *Image) validateOCI(bad func(string, ...any)) {
 		if strings.ContainsAny(v, "\x00") {
 			bad("oci.labels[%s]: no NUL", k)
 		}
+	}
+}
+
+// validateWSL checks a "wsl" image: its wsl section, and the fields WSL
+// itself takes care of.
+func (img *Image) validateWSL(bad func(string, ...any)) {
+	if img.ISO != nil {
+		bad("an iso section is for type iso")
+	}
+	if img.OCI != nil {
+		bad("an oci section is for type oci")
+	}
+	if img.Hostname != "" {
+		bad("hostname: WSL names the distribution after the Windows machine")
+	}
+	if img.Plasma != nil {
+		bad("plasma: not for WSL")
+	}
+	w := img.WSL
+	if w == nil {
+		bad("type wsl needs a wsl section")
+		return
+	}
+	if !wslName.MatchString(w.Name) {
+		bad("wsl.name %q: letters, digits and . _ - only, at most 64", w.Name)
+	}
+	// Microsoft's validator expects the program in one of these two.
+	if w.OOBE != "" && !strings.HasPrefix(w.OOBE, "/usr/lib/wsl/") && !strings.HasPrefix(w.OOBE, "/usr/libexec/wsl/") {
+		bad("wsl.oobe %q: a program in /usr/lib/wsl or /usr/libexec/wsl", w.OOBE)
+	}
+	if strings.ContainsAny(w.OOBE, " \t\n=") {
+		bad("wsl.oobe %q: a path, without spaces or '='", w.OOBE)
+	}
+	if strings.ContainsAny(w.Boot, "\n\r") {
+		bad("wsl.boot: one line")
 	}
 }
 

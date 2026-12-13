@@ -1,0 +1,5 @@
+# filesystems, for WSL: nothing to do (sldist's WSL overlay, in place of
+# slinit-services' script). WSL has mounted the root and everything else
+# before slinit starts, and has no udev to wait for. The services that
+# need local filesystems still depend on this one.
+type = internal

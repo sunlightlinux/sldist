@@ -15,15 +15,17 @@ directory of their own. The build host needs `xbps` and nothing else.
 | [`live-minimal`](images/live-minimal/image.yaml) | ISO, UEFI | a console live medium: root logged in on the console, [slinstaller](https://github.com/sunlightlinux/slinstaller) started there |
 | [`live-kde-minimal`](images/live-kde-minimal/image.yaml) | ISO, UEFI | a KDE Plasma (Wayland) live medium with slinstaller's Minimal KDE packages: the user `live` logged in by SDDM, the installer in Konsole at login and in the menu |
 | [`container-base`](images/container-base/image.yaml) | OCI | the smallest useful Sunlight container: the base userland and xbps, set up for the Sunlight mirror and Void; no kernel, no init |
-
-A WSL root file system is planned.
+| [`wsl-base`](images/wsl-base/image.yaml) | WSL | Sunlight Linux for the Windows Subsystem for Linux: the base userland, xbps, sudo and slinit as the service manager; the first shell creates the user |
 
 Files that more than one image needs are kept once, under `overlays/`:
 `live-console` (root logged in on the consoles, slinstaller started on
 the one the boot entry names), `live-kde` (SDDM's autologin, the
 installer's launcher, NetworkManager in place of dhcpcd, PipeWire, and
-no sleep or screen lock while an install runs unattended) and
-`container` (xbps pointed at the Sunlight mirror).
+no sleep or screen lock while an install runs unattended),
+`container` (xbps pointed at the Sunlight mirror) and `wsl` (slinit
+started beside WSL's init, a `boot` with only the services the
+administrator enabled, the program that creates the user, sudo for
+wheel).
 
 ## Usage
 
@@ -42,6 +44,7 @@ root directory, runs `chroot` and makes bind mounts. It writes to
 |---|---|
 | `<name>-<version>-<arch>.iso` | an ISO image |
 | `<name>-<version>-<arch>.oci.tar` | a container image, as an OCI archive |
+| `<name>-<version>-<arch>.wsl` | a WSL distribution |
 | `….sha256` | its SHA-256, in `sha256sum`'s format |
 | `<name>-<version>-<arch>.manifest.json` | the kernel (of an ISO), the repositories and every package in the image, with versions |
 
@@ -94,12 +97,45 @@ podman run --rm -it sunlightlinux/container-base:2026.12.0
 skopeo copy oci-archive:out/container-base-2026.12.0-x86_64.oci.tar docker://<registry>/sunlightlinux/container-base:2026.12.0
 ```
 
+## How a WSL distribution is built
+
+1. **Root**, as for an ISO, without a kernel (WSL boots its own) and
+   without a hostname (WSL names it after the Windows machine).
+2. **WSL's files**: `/etc/wsl-distribution.conf` (the name WSL gives the
+   distribution, and the program it runs at the first shell) and
+   `/etc/wsl.conf` (the command it runs at every start), both written
+   from the `wsl` section. `/etc/resolv.conf` is taken out: WSL writes
+   its own. A root with a kernel, without `/bin/sh`, or without the
+   programs the two files name is refused.
+3. **Archive**: the root as a gzip'd tar, packed as a container layer is,
+   named `.wsl`.
+
+WSL 2.4.4 or later installs it, from PowerShell or by opening the file in
+Explorer:
+
+```powershell
+wsl --install --from-file wsl-base-2026.12.0-x86_64.wsl
+wsl -d SunlightLinux
+```
+
+The first shell asks for a user name and a password and creates the
+account (uid 1000, in `wheel`, which sudo allows); WSL logs it in from
+then on. WSL's init is PID 1: `/usr/libexec/sldist/wsl-boot`, the `[boot]`
+command, starts slinit beside it with `-m` (the system's service manager
+without being PID 1), and `/etc/slinit.d/boot` starts the journal and
+what is enabled in `/etc/slinit.d/boot.d`, and nothing that WSL has done
+already (the mounts, udev, the network, the consoles):
+
+```sh
+sudo slinitctl enable sshd
+```
+
 ## image.yaml
 
 ```yaml
 name: live-minimal            # lower case, digits, '-'
 description: …
-type: iso                     # iso or oci
+type: iso                     # iso, oci or wsl
 version: "2026.12.0"          # a string; quote it
 arch: x86_64
 repos:                        # in order: xbps takes a package from the first that has it
@@ -141,6 +177,17 @@ oci:
     org.opencontainers.image.source: https://github.com/sunlightlinux/sldist
 ```
 
+A WSL distribution has a `wsl` section, and no `hostname` or `plasma`:
+
+```yaml
+type: wsl
+wsl:
+  name: SunlightLinux         # the distribution's name in WSL: letters, digits, . _ -
+  oobe: /usr/libexec/wsl/oobe # optional: run as root at the first shell, in
+                              # /usr/lib/wsl or /usr/libexec/wsl; WSL then starts as uid 1000
+  boot: /usr/libexec/sldist/wsl-boot   # optional: run as root at every start
+```
+
 A key `sldist` does not know is an error, not something it ignores.
 `sldist check` reads every definition and its overlay without building.
 
@@ -151,8 +198,8 @@ gofmt -l . && go vet ./... && go test ./...
 ```
 
 The unit tests need neither root nor xbps. A build is tested by booting
-its ISO in QEMU with OVMF (UEFI firmware), or by loading its container
-image with podman and running it.
+its ISO in QEMU with OVMF (UEFI firmware), by loading its container
+image with podman and running it, or by installing its `.wsl` with WSL.
 
 Commits are signed off (`git commit -s`).
 

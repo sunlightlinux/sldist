@@ -1,0 +1,3 @@
+# The members of wheel may run anything as root, with their own password.
+# The account WSL's first start creates is one.
+%wheel ALL=(ALL:ALL) ALL

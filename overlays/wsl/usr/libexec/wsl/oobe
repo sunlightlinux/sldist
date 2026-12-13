@@ -1,0 +1,41 @@
+#!/bin/bash
+# oobe: WSL runs this as root the first time a shell is opened
+# (oobe.command in /etc/wsl-distribution.conf), then starts the
+# distribution as uid 1000: the account made here. If it fails, WSL opens
+# no shell, and runs it again next time.
+set -u
+
+uid=1000
+if getent passwd "$uid" >/dev/null; then
+	exit 0
+fi
+
+echo "Welcome to Sunlight Linux."
+echo "Create the account you will use here. It is in wheel: sudo runs"
+echo "anything as root, after asking for its password."
+echo
+
+while :; do
+	read -r -p "User name: " name || exit 1
+	if [[ ! $name =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+		echo "A user name is lower-case letters, digits, '_' and '-', starting with a letter or '_'."
+		continue
+	fi
+	if getent passwd "$name" >/dev/null || getent group "$name" >/dev/null; then
+		echo "$name is taken."
+		continue
+	fi
+	break
+done
+
+useradd -m -u "$uid" -U -G wheel -s /bin/bash "$name" || exit 1
+
+for _ in 1 2 3 4 5; do
+	if passwd "$name"; then
+		exit 0
+	fi
+	echo "Try again."
+done
+# No password: take the account back, so that the next start asks anew.
+userdel -r "$name" 2>/dev/null
+exit 1

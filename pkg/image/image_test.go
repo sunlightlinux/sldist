@@ -70,7 +70,7 @@ func TestParseRefuses(t *testing.T) {
 		{"no password", "    password: empty\n", "", "empty or locked"},
 		{"relative shell", "password: empty", "password: empty\n    shell: bash", "an absolute path"},
 		{"colon in fullname", "password: empty", "password: empty\n    fullname: \"a:b\"", "fullname"},
-		{"bad type", "type: iso", "type: qcow2", "iso or oci"},
+		{"bad type", "type: iso", "type: qcow2", "iso, oci or wsl"},
 		{"oci section in an iso", "iso:\n", "oci: {repository: x, cmd: [sh]}\niso:\n", "an oci section is for type oci"},
 		{"bad label", "label: SUNLIGHT", "label: sunlight live", "iso.label"},
 		{"bad console", "console: vga", "console: hdmi", "vga or serial"},
@@ -236,5 +236,72 @@ func TestShippedImages(t *testing.T) {
 		if _, err := Load(d); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+const goodWSL = `name: wsl-base
+description: Sunlight Linux for WSL
+type: wsl
+version: "2026.12.0"
+arch: x86_64
+repos: [https://repo-default.voidlinux.org/current]
+packages: [base-files, slinit]
+services: [sshd]
+wsl:
+  name: SunlightLinux
+  oobe: /usr/libexec/wsl/oobe
+  boot: /usr/libexec/sldist/wsl-boot
+`
+
+func TestParseWSL(t *testing.T) {
+	img, err := Parse(strings.NewReader(goodWSL))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.WSL == nil || img.WSL.Name != "SunlightLinux" || img.WSL.OOBE != "/usr/libexec/wsl/oobe" || img.WSL.Boot != "/usr/libexec/sldist/wsl-boot" {
+		t.Fatalf("wsl = %+v", img.WSL)
+	}
+	// Only the name is needed.
+	bare := goodWSL[:strings.Index(goodWSL, "  oobe:")]
+	if _, err := Parse(strings.NewReader(bare)); err != nil {
+		t.Fatalf("a wsl section with a name only: %v", err)
+	}
+	if _, err := Parse(strings.NewReader(strings.Replace(goodWSL, "/usr/libexec/wsl/oobe", "/usr/lib/wsl/oobe", 1))); err != nil {
+		t.Fatalf("oobe in /usr/lib/wsl: %v", err)
+	}
+}
+
+func TestParseWSLRefuses(t *testing.T) {
+	cases := []struct {
+		name, old, new, want string
+	}{
+		{"no wsl section", "wsl:\n  name: SunlightLinux\n  oobe: /usr/libexec/wsl/oobe\n  boot: /usr/libexec/sldist/wsl-boot\n", "", "needs a wsl section"},
+		{"no name", "  name: SunlightLinux\n", "", "wsl.name"},
+		{"space in name", "name: SunlightLinux", "name: Sunlight Linux", "wsl.name"},
+		{"hostname", "packages:", "hostname: box\npackages:", "Windows machine"},
+		{"plasma", "packages:", "plasma: {dark: true}\npackages:", "not for WSL"},
+		{"oci section", "wsl:", "oci: {repository: a/b, cmd: [x]}\nwsl:", "an oci section is for type oci"},
+		{"iso section", "wsl:", "iso: {label: X, entries: [{title: a, console: vga}]}\nwsl:", "an iso section is for type iso"},
+		{"oobe elsewhere", "oobe: /usr/libexec/wsl/oobe", "oobe: /usr/bin/oobe", "/usr/lib/wsl or /usr/libexec/wsl"},
+		{"oobe with an argument", "oobe: /usr/libexec/wsl/oobe", "oobe: /usr/libexec/wsl/oobe --x", "without spaces"},
+		{"two-line boot", "boot: /usr/libexec/sldist/wsl-boot", "boot: \"a\\nb\"", "one line"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(goodWSL, c.old) {
+				t.Fatalf("test is stale: %q not in the good file", c.old)
+			}
+			_, err := Parse(strings.NewReader(strings.Replace(goodWSL, c.old, c.new, 1)))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error = %v, want one containing %q", err, c.want)
+			}
+		})
+	}
+	// A wsl section on another type.
+	if _, err := Parse(strings.NewReader(strings.Replace(goodOCI, "oci:", "wsl: {name: x}\noci:", 1))); err == nil || !strings.Contains(err.Error(), "a wsl section is for type wsl") {
+		t.Fatalf("wsl section on oci: %v", err)
+	}
+	if _, err := Parse(strings.NewReader(strings.Replace(good, "iso:", "wsl: {name: x}\niso:", 1))); err == nil || !strings.Contains(err.Error(), "a wsl section is for type wsl") {
+		t.Fatalf("wsl section on iso: %v", err)
 	}
 }

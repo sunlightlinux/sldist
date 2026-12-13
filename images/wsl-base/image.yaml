@@ -1,0 +1,69 @@
+# wsl-base: Sunlight Linux for the Windows Subsystem for Linux (WSL 2.4.4
+# or later).
+#
+# The base userland, xbps, sudo, and slinit as the service manager: WSL's
+# own init is PID 1 and brings the kernel, the mounts and the network, and
+# slinit starts beside it each time the distribution starts
+# (/usr/libexec/sldist/wsl-boot) and runs the services that are enabled:
+#     sudo slinitctl enable sshd
+# The first shell asks for a user name and a password, and makes that
+# account (uid 1000, in wheel); WSL then logs it in.
+#
+#   wsl --install --from-file wsl-base-2026.12.0-x86_64.wsl
+#   (or open the file in Explorer)
+name: wsl-base
+description: Sunlight Linux for WSL, with the base userland, xbps, sudo and slinit
+type: wsl
+version: "2026.12.0"
+arch: x86_64
+
+# The Sunlight mirror first, then Void for everything else.
+repos:
+  - https://repo-default.ionutnechita.ro/current
+  - https://repo-default.voidlinux.org/current
+
+# container-base's packages, without a kernel (WSL has its own), plus
+# slinit and its services, sudo, and the tools a shell on a machine
+# expects.
+packages:
+  - base-files
+  - coreutils
+  - findutils
+  - diffutils
+  - dash
+  - bash
+  - grep
+  - sed
+  - gawk
+  - which
+  - less
+  - tar
+  - gzip
+  - xz
+  - util-linux
+  - procps-ng
+  - shadow
+  - iana-etc
+  - tzdata
+  - ca-certificates
+  - xbps
+  - slinit
+  - slinit-services
+  - sudo
+  - iproute2
+  - iputils
+  - openssh
+  - curl
+  - nano
+  - man-pages
+  - man-db
+
+# xbps set up for the Sunlight mirror, then what makes it a WSL system.
+overlays:
+  - ../../overlays/container
+  - ../../overlays/wsl
+
+wsl:
+  name: SunlightLinux
+  oobe: /usr/libexec/wsl/oobe
+  boot: /usr/libexec/sldist/wsl-boot

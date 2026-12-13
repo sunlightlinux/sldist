@@ -18,7 +18,11 @@
 // same way, is packed as the one layer of an OCI image, written as an OCI
 // archive that podman, skopeo and docker load.
 //
-// The output is <name>-<version>-<arch>.iso (or .oci.tar), a .sha256
+// A WSL distribution ("wsl") is a root of the same kind, with WSL's
+// /etc/wsl-distribution.conf and /etc/wsl.conf, packed as the gzip'd tar
+// that `wsl --install --from-file` takes.
+//
+// The output is <name>-<version>-<arch>.iso (or .oci.tar, or .wsl), a .sha256
 // beside it, and a .manifest.json listing the kernel (for an ISO) and
 // every package in the image.
 package build
@@ -74,8 +78,8 @@ type Manifest struct {
 
 // Build builds img and returns the image's path.
 func Build(img *image.Image, o Options) (string, error) {
-	if img.Type != "iso" && img.Type != "oci" {
-		return "", fmt.Errorf("type %s: iso or oci", img.Type)
+	if img.Type != "iso" && img.Type != "oci" && img.Type != "wsl" {
+		return "", fmt.Errorf("type %s: iso, oci or wsl", img.Type)
 	}
 	if os.Geteuid() != 0 {
 		return "", errors.New("the build must run as root: it installs packages into a root and uses chroot and bind mounts")
@@ -137,13 +141,19 @@ func Build(img *image.Image, o Options) (string, error) {
 	}
 	stem := filepath.Join(o.Out, img.FileStem())
 	var result string
-	if img.Type == "oci" {
+	switch img.Type {
+	case "oci":
 		m.Ref = img.Ref()
 		result = stem + ".oci.tar"
 		if err := r.buildOCI(img, root, work, m.Built, result); err != nil {
 			return "", err
 		}
-	} else {
+	case "wsl":
+		result = stem + ".wsl"
+		if err := r.buildWSL(img, root, work, result); err != nil {
+			return "", err
+		}
+	default:
 		result = stem + ".iso"
 		if m.Kernel, err = r.buildISO(img, root, tools, work, cache, o.Keys, repos, result); err != nil {
 			return "", err

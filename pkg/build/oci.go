@@ -167,9 +167,10 @@ func writeLayer(root, path string, log func(string, ...any)) (*layer, error) {
 }
 
 // readXattrs returns the extended attributes of path, but for the build
-// host's SELinux label (security.selinux), which says nothing about the
-// image and which a container's runtime sets itself. A file system that
-// has none to give (ENOTSUP) is not an error.
+// host's SELinux label (security.selinux) and integrity data
+// (security.ima, security.evm), which say nothing about the image: a
+// container's runtime labels its files itself, and WSL refuses them. A
+// file system that has none to give (ENOTSUP) is not an error.
 func readXattrs(path string) (map[string]string, error) {
 	size, err := syscall.Listxattr(path, nil)
 	if errors.Is(err, syscall.ENOTSUP) || size == 0 {
@@ -184,7 +185,7 @@ func readXattrs(path string) (map[string]string, error) {
 	}
 	out := map[string]string{}
 	for _, name := range strings.Split(strings.TrimRight(string(buf[:size]), "\x00"), "\x00") {
-		if name == "" || name == "security.selinux" {
+		if name == "" || hostXattr[name] {
 			continue
 		}
 		n, err := syscall.Getxattr(path, name, nil)
@@ -202,6 +203,9 @@ func readXattrs(path string) (map[string]string, error) {
 	}
 	return out, nil
 }
+
+// hostXattr are the extended attributes readXattrs leaves out.
+var hostXattr = map[string]bool{"security.selinux": true, "security.ima": true, "security.evm": true}
 
 // ociConfig is the image configuration (image-spec config.md).
 type ociConfig struct {
