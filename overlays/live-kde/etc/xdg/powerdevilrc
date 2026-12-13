@@ -1,0 +1,16 @@
+# The live session never goes to sleep on its own: with nobody at the
+# keyboard while slinstaller runs, Plasma's default (sleep after 15 idle
+# minutes) suspended the machine in the middle of an install. The installed
+# system keeps Plasma's defaults; this file is only on the live medium.
+[AC][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[Battery][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[LowBattery][SuspendAndShutdown]
+AutoSuspendAction=0
+
+[AC][Display]
+DimDisplayWhenIdle=false
+TurnOffDisplayWhenIdle=false

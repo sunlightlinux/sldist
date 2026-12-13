@@ -1,0 +1,5 @@
+# No screen lock in the live session: the user live has no password, and a
+# locked screen in front of a running install only hides its progress.
+[Daemon]
+Autolock=false
+LockOnResume=false

@@ -20,7 +20,8 @@ More are planned: a container base (OCI) and a WSL root file system.
 Files that more than one image needs are kept once, under `overlays/`:
 `live-console` (root logged in on the consoles, slinstaller started on
 the one the boot entry names) and `live-kde` (SDDM's autologin, the
-installer's launcher, NetworkManager in place of dhcpcd, PipeWire).
+installer's launcher, NetworkManager in place of dhcpcd, PipeWire, and
+no sleep or screen lock while an install runs unattended).
 
 ## Usage
 
