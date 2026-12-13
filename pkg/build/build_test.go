@@ -190,7 +190,7 @@ func TestRemoveAllRefusesMounts(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "a")); !os.IsNotExist(err) {
 		t.Fatal("not deleted")
 	}
-	if err := removeAll("/proc"); err == nil || !strings.Contains(err.Error(), "mounted under it") {
+	if err := removeAll("/proc"); err == nil || !strings.Contains(err.Error(), "refusing to delete /proc: /proc is mounted under /proc") {
 		t.Fatalf("removeAll(/proc) = %v", err)
 	}
 }
@@ -235,7 +235,7 @@ func TestWriteSumAndManifest(t *testing.T) {
 	if string(b) != "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  x-1-x86_64.iso\n" {
 		t.Fatalf("sum = %q", b)
 	}
-	if err := writeManifest(iso, Manifest{Name: "x", Kernel: "7.3.0_7"}); err != nil {
+	if err := writeManifest(filepath.Join(dir, "x-1-x86_64"), Manifest{Name: "x", Kernel: "7.3.0_7"}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "x-1-x86_64.manifest.json"))

@@ -26,7 +26,8 @@ const FileName = "image.yaml"
 type Image struct {
 	Name        string `yaml:"name"`
 	Description string `yaml:"description"`
-	// Type is the output format. Only "iso" exists so far.
+	// Type is the output format: "iso" (a UEFI live medium) or "oci"
+	// (a container image, as an OCI archive).
 	Type    string `yaml:"type"`
 	Version string `yaml:"version"`
 	Arch    string `yaml:"arch"`
@@ -37,8 +38,10 @@ type Image struct {
 	// Packages are installed with their dependencies.
 	Packages []string `yaml:"packages"`
 	// Services are slinit services to enable, as `slinitctl enable` would.
+	// Not for a container, which runs no init.
 	Services []string `yaml:"services,omitempty"`
 	// Hostname is written to /etc/hostname; empty leaves the package's.
+	// Not for a container: its runtime names it.
 	Hostname string `yaml:"hostname,omitempty"`
 	// Overlays are directories, relative to the image's, copied over the
 	// root in order after the packages are installed: a later one wins.
@@ -51,6 +54,7 @@ type Image struct {
 	Plasma *Plasma `yaml:"plasma,omitempty"`
 
 	ISO *ISO `yaml:"iso,omitempty"`
+	OCI *OCI `yaml:"oci,omitempty"`
 
 	// Dir is the directory the definition was read from. Not in the file.
 	Dir string `yaml:"-"`
@@ -96,6 +100,39 @@ type Entry struct {
 	// Args are added to this entry's kernel command line.
 	Args string `yaml:"args,omitempty"`
 }
+
+// OCI is the part of an "oci" image that says how its containers run.
+// The image's version is its tag.
+type OCI struct {
+	// Repository is the image's name without a registry or tag:
+	// sunlightlinux/container-base. A runtime that loads the archive
+	// knows the image as <repository>:<version>.
+	Repository string `yaml:"repository"`
+	// Entrypoint and Cmd are what a container runs, as in a Dockerfile's
+	// exec form: Cmd is the default arguments, replaced by those given to
+	// `podman run`. At least one of them is set.
+	Entrypoint []string `yaml:"entrypoint,omitempty"`
+	Cmd        []string `yaml:"cmd,omitempty"`
+	// Env is NAME=value pairs. PATH is set to the usual one when Env
+	// does not set it.
+	Env []string `yaml:"env,omitempty"`
+	// WorkDir is the directory a container starts in; / when empty.
+	WorkDir string `yaml:"workdir,omitempty"`
+	// User is the account a container runs as (name or uid[:gid]); root
+	// when empty.
+	User string `yaml:"user,omitempty"`
+	// Labels are added to the image's own (org.opencontainers.image.*:
+	// title, description, version, created), and win over them.
+	Labels map[string]string `yaml:"labels,omitempty"`
+}
+
+var (
+	repoRE   = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$`)
+	tagRE    = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
+	envRE    = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+	ociUser  = regexp.MustCompile(`^[a-z_][a-z0-9_-]{0,31}$|^[0-9]+(?::[0-9]+)?$`)
+	labelKey = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]*$`)
+)
 
 var (
 	nameRE    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
@@ -223,6 +260,9 @@ func (img *Image) Validate() error {
 
 	switch img.Type {
 	case "iso":
+		if img.OCI != nil {
+			bad("an oci section is for type oci")
+		}
 		if img.ISO == nil {
 			bad("type iso needs an iso section")
 			break
@@ -247,10 +287,75 @@ func (img *Image) Validate() error {
 		if strings.ContainsAny(img.ISO.Cmdline, "\n;") {
 			bad("iso.cmdline: no newlines or ';'")
 		}
+	case "oci":
+		img.validateOCI(bad)
 	default:
-		bad("type %q: only iso is built so far", img.Type)
+		bad("type %q: iso or oci", img.Type)
 	}
 	return errors.Join(errs...)
+}
+
+// validateOCI checks an "oci" image: its oci section, and the fields that
+// mean nothing in a container.
+func (img *Image) validateOCI(bad func(string, ...any)) {
+	if img.ISO != nil {
+		bad("an iso section is for type iso")
+	}
+	if len(img.Services) > 0 {
+		bad("services: a container runs no init to start them")
+	}
+	if img.Hostname != "" {
+		bad("hostname: a container's runtime names it")
+	}
+	if img.Plasma != nil {
+		bad("plasma: not for a container")
+	}
+	// The version is the tag, which has a narrower syntax.
+	if !tagRE.MatchString(img.Version) {
+		bad("version %q: as a tag, letters, digits and _ . - only", img.Version)
+	}
+	o := img.OCI
+	if o == nil {
+		bad("type oci needs an oci section")
+		return
+	}
+	if !repoRE.MatchString(o.Repository) || len(o.Repository) > 255 {
+		bad("oci.repository %q: lower-case path components (sunlightlinux/container-base), no registry or tag", o.Repository)
+	}
+	if len(o.Entrypoint) == 0 && len(o.Cmd) == 0 {
+		bad("oci: entrypoint or cmd is needed")
+	}
+	if (len(o.Entrypoint) > 0 && o.Entrypoint[0] == "") || (len(o.Entrypoint) == 0 && len(o.Cmd) > 0 && o.Cmd[0] == "") {
+		bad("oci: the program to run is empty")
+	}
+	for i, e := range o.Env {
+		if !envRE.MatchString(e) || strings.ContainsAny(e, "\x00\n") {
+			bad("oci.env[%d] %q: NAME=value", i, e)
+		}
+	}
+	if o.WorkDir != "" && !filepath.IsAbs(o.WorkDir) {
+		bad("oci.workdir %q: an absolute path", o.WorkDir)
+	}
+	if o.User != "" && !ociUser.MatchString(o.User) {
+		bad("oci.user %q: a login name, or uid[:gid]", o.User)
+	}
+	for k, v := range o.Labels {
+		if !labelKey.MatchString(k) {
+			bad("oci.labels: %q is not a label name", k)
+		}
+		if strings.ContainsAny(v, "\x00") {
+			bad("oci.labels[%s]: no NUL", k)
+		}
+	}
+}
+
+// Ref is the name a runtime gives an "oci" image it loads:
+// <repository>:<version>.
+func (img *Image) Ref() string {
+	if img.OCI == nil {
+		return ""
+	}
+	return img.OCI.Repository + ":" + img.Version
 }
 
 // checkDir checks what the definition names on the disk.

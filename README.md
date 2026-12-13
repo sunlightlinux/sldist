@@ -14,14 +14,16 @@ directory of their own. The build host needs `xbps` and nothing else.
 |---|---|---|
 | [`live-minimal`](images/live-minimal/image.yaml) | ISO, UEFI | a console live medium: root logged in on the console, [slinstaller](https://github.com/sunlightlinux/slinstaller) started there |
 | [`live-kde-minimal`](images/live-kde-minimal/image.yaml) | ISO, UEFI | a KDE Plasma (Wayland) live medium with slinstaller's Minimal KDE packages: the user `live` logged in by SDDM, the installer in Konsole at login and in the menu |
+| [`container-base`](images/container-base/image.yaml) | OCI | the smallest useful Sunlight container: the base userland and xbps, set up for the Sunlight mirror and Void; no kernel, no init |
 
-More are planned: a container base (OCI) and a WSL root file system.
+A WSL root file system is planned.
 
 Files that more than one image needs are kept once, under `overlays/`:
 `live-console` (root logged in on the consoles, slinstaller started on
-the one the boot entry names) and `live-kde` (SDDM's autologin, the
+the one the boot entry names), `live-kde` (SDDM's autologin, the
 installer's launcher, NetworkManager in place of dhcpcd, PipeWire, and
-no sleep or screen lock while an install runs unattended).
+no sleep or screen lock while an install runs unattended) and
+`container` (xbps pointed at the Sunlight mirror).
 
 ## Usage
 
@@ -38,9 +40,10 @@ root directory, runs `chroot` and makes bind mounts. It writes to
 
 | File | |
 |---|---|
-| `<name>-<version>-<arch>.iso` | the image |
-| `….iso.sha256` | its SHA-256, in `sha256sum`'s format |
-| `<name>-<version>-<arch>.manifest.json` | the kernel, the repositories and every package in the image, with versions |
+| `<name>-<version>-<arch>.iso` | an ISO image |
+| `<name>-<version>-<arch>.oci.tar` | a container image, as an OCI archive |
+| `….sha256` | its SHA-256, in `sha256sum`'s format |
+| `<name>-<version>-<arch>.manifest.json` | the kernel (of an ISO), the repositories and every package in the image, with versions |
 
 | Flag | Default | |
 |---|---|---|
@@ -72,12 +75,31 @@ from the repositories it names (and `-repo`), and nothing else.
 The live system boots the squashfs with dracut's `dmsquash-live`, found by
 the ISO's volume label, with a writable overlay in memory.
 
+## How a container image is built
+
+1. **Root**, as for an ISO (no services, no hostname: a container runs no
+   init, and its runtime names it).
+2. **Layer**: the root packed, in sldist itself, as one gzip'd tar: owners
+   by number, hard links kept as links, file capabilities and other
+   extended attributes kept (but not the build host's SELinux label).
+3. **Archive**: an OCI image layout in a tar (what `podman save --format
+   oci-archive` writes): the layer, the image configuration (`cmd`,
+   `env`, labels), the manifest and `index.json`, which names the image
+   `<repository>:<version>`. A docker-style `manifest.json` in the same
+   tar lets `docker load` read it too.
+
+```sh
+podman load -i out/container-base-2026.12.0-x86_64.oci.tar
+podman run --rm -it sunlightlinux/container-base:2026.12.0
+skopeo copy oci-archive:out/container-base-2026.12.0-x86_64.oci.tar docker://<registry>/sunlightlinux/container-base:2026.12.0
+```
+
 ## image.yaml
 
 ```yaml
 name: live-minimal            # lower case, digits, '-'
 description: …
-type: iso                     # only iso so far
+type: iso                     # iso or oci
 version: "2026.12.0"          # a string; quote it
 arch: x86_64
 repos:                        # in order: xbps takes a package from the first that has it
@@ -103,6 +125,22 @@ iso:
       args: sldist.installer=tty1
 ```
 
+A container image has an `oci` section instead of `iso`, and no
+`services`, `hostname` or `plasma`:
+
+```yaml
+type: oci
+version: "2026.12.0"          # also the tag: letters, digits, _ . - only
+oci:
+  repository: sunlightlinux/container-base   # no registry, no tag
+  cmd: [/bin/bash]            # and/or entrypoint: exec form
+  env: [LANG=C.UTF-8]         # PATH gets the usual value unless set here
+  workdir: /root              # optional; / by default
+  user: app                   # optional; root by default
+  labels:                     # optional; added to org.opencontainers.image.*
+    org.opencontainers.image.source: https://github.com/sunlightlinux/sldist
+```
+
 A key `sldist` does not know is an error, not something it ignores.
 `sldist check` reads every definition and its overlay without building.
 
@@ -113,7 +151,8 @@ gofmt -l . && go vet ./... && go test ./...
 ```
 
 The unit tests need neither root nor xbps. A build is tested by booting
-its ISO in QEMU with OVMF (UEFI firmware).
+its ISO in QEMU with OVMF (UEFI firmware), or by loading its container
+image with podman and running it.
 
 Commits are signed off (`git commit -s`).
 

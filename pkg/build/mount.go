@@ -65,6 +65,14 @@ func (m *mounts) release() error {
 // bind mount of /dev left behind by a failed build would otherwise be
 // emptied along with the work directory.
 func removeAll(dir string) error {
+	if err := noMounts(dir); err != nil {
+		return fmt.Errorf("refusing to delete %s: %w", dir, err)
+	}
+	return os.RemoveAll(dir)
+}
+
+// noMounts fails when something is mounted on dir or under it.
+func noMounts(dir string) error {
 	f, err := os.Open("/proc/self/mountinfo")
 	if err != nil {
 		return err
@@ -75,9 +83,9 @@ func removeAll(dir string) error {
 		return err
 	}
 	if p := under(points, dir); p != "" {
-		return fmt.Errorf("refusing to delete %s: %s is mounted under it", dir, p)
+		return fmt.Errorf("%s is mounted under %s", p, dir)
 	}
-	return os.RemoveAll(dir)
+	return nil
 }
 
 // mountPoints reads the mount points of a mountinfo file.

@@ -70,7 +70,8 @@ func TestParseRefuses(t *testing.T) {
 		{"no password", "    password: empty\n", "", "empty or locked"},
 		{"relative shell", "password: empty", "password: empty\n    shell: bash", "an absolute path"},
 		{"colon in fullname", "password: empty", "password: empty\n    fullname: \"a:b\"", "fullname"},
-		{"bad type", "type: iso", "type: oci", "only iso"},
+		{"bad type", "type: iso", "type: qcow2", "iso or oci"},
+		{"oci section in an iso", "iso:\n", "oci: {repository: x, cmd: [sh]}\niso:\n", "an oci section is for type oci"},
 		{"bad label", "label: SUNLIGHT", "label: sunlight live", "iso.label"},
 		{"bad console", "console: vga", "console: hdmi", "vga or serial"},
 		{"quote in title", "title: Install Sunlight Linux  [VGA console]", "title: 'say \"hi\"'", "no quotes"},
@@ -101,6 +102,77 @@ func TestParseTwoDocuments(t *testing.T) {
 	}
 	if _, err := Parse(strings.NewReader("")); err == nil {
 		t.Fatal("an empty file was accepted")
+	}
+}
+
+const goodOCI = `name: container-base
+description: A minimal Sunlight container
+type: oci
+version: "2026.12.0"
+arch: x86_64
+repos:
+  - https://repo-default.ionutnechita.ro/current
+packages: [base-files, coreutils, bash, xbps]
+overlays: [../../overlays/container]
+users:
+  - name: app
+    password: locked
+oci:
+  repository: sunlightlinux/container-base
+  cmd: [/bin/bash]
+  env: [LANG=C.UTF-8]
+  workdir: /root
+  labels:
+    org.opencontainers.image.source: https://github.com/sunlightlinux/sldist
+`
+
+func TestParseOCI(t *testing.T) {
+	img, err := Parse(strings.NewReader(goodOCI))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.Ref() != "sunlightlinux/container-base:2026.12.0" {
+		t.Fatalf("ref = %q", img.Ref())
+	}
+	if img.FileStem() != "container-base-2026.12.0-x86_64" {
+		t.Fatalf("stem = %q", img.FileStem())
+	}
+}
+
+func TestParseOCIRefuses(t *testing.T) {
+	cases := []struct {
+		name, old, new, want string
+	}{
+		{"no oci section", "oci:\n  repository: sunlightlinux/container-base\n  cmd: [/bin/bash]\n  env: [LANG=C.UTF-8]\n  workdir: /root\n  labels:\n    org.opencontainers.image.source: https://github.com/sunlightlinux/sldist\n", "", "needs an oci section"},
+		{"services", "packages:", "services: [sshd]\npackages:", "runs no init"},
+		{"hostname", "packages:", "hostname: box\npackages:", "runtime names it"},
+		{"plasma", "packages:", "plasma: {dark: true}\npackages:", "not for a container"},
+		{"iso section", "oci:", "iso: {label: X, entries: [{title: a, console: vga}]}\noci:", "an iso section is for type iso"},
+		{"plus in the tag", `version: "2026.12.0"`, `version: "2026.12.0+1"`, "as a tag"},
+		{"registry in repository", "repository: sunlightlinux/container-base", "repository: ghcr.io:443/sunlightlinux/x", "no registry or tag"},
+		{"tag in repository", "repository: sunlightlinux/container-base", "repository: sunlightlinux/x:1", "no registry or tag"},
+		{"upper case repository", "repository: sunlightlinux/container-base", "repository: Sunlight/x", "no registry or tag"},
+		{"nothing to run", "  cmd: [/bin/bash]\n", "", "entrypoint or cmd"},
+		{"empty program", "cmd: [/bin/bash]", "cmd: [\"\", x]", "program to run is empty"},
+		{"bad env", "env: [LANG=C.UTF-8]", "env: [LANG]", "NAME=value"},
+		{"relative workdir", "workdir: /root", "workdir: root", "absolute path"},
+		{"bad user", "  workdir: /root", "  workdir: /root\n  user: \"a b\"", "uid[:gid]"},
+		{"bad label", "org.opencontainers.image.source:", "\"a label\":", "not a label name"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if !strings.Contains(goodOCI, c.old) {
+				t.Fatalf("test is stale: %q not in the good file", c.old)
+			}
+			_, err := Parse(strings.NewReader(strings.Replace(goodOCI, c.old, c.new, 1)))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("error = %v, want one containing %q", err, c.want)
+			}
+		})
+	}
+	// uid:gid is a user too.
+	if _, err := Parse(strings.NewReader(strings.Replace(goodOCI, "  workdir: /root", "  workdir: /root\n  user: \"1000:1000\"", 1))); err != nil {
+		t.Fatalf("user 1000:1000 refused: %v", err)
 	}
 }
 

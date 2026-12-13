@@ -1,0 +1,55 @@
+# container-base: the smallest useful Sunlight Linux container.
+#
+# The base userland (coreutils, bash, the usual text tools) and xbps,
+# set up for the Sunlight mirror and Void: `xbps-install -S <package>`
+# works in it, and checks packages against the keys the image was built
+# with. No kernel, no init, no runit: a container runs its own program.
+#
+#   podman load -i container-base-2026.12.0-x86_64.oci.tar
+#   podman run --rm -it sunlightlinux/container-base:2026.12.0
+name: container-base
+description: Minimal Sunlight Linux container image with the base userland and xbps
+type: oci
+version: "2026.12.0"
+arch: x86_64
+
+# The Sunlight mirror first, then Void for everything else.
+repos:
+  - https://repo-default.ionutnechita.ro/current
+  - https://repo-default.voidlinux.org/current
+
+# Void's base-container without runit-void (and the locales and nvi it
+# also brings): the dependencies are listed instead of the meta package.
+packages:
+  - base-files
+  - coreutils
+  - findutils
+  - diffutils
+  - dash
+  - bash
+  - grep
+  - sed
+  - gawk
+  - which
+  - less
+  - tar
+  - gzip
+  - xz
+  - util-linux
+  - procps-ng
+  - shadow
+  - iana-etc
+  - tzdata
+  - ca-certificates
+  - xbps
+
+overlays:
+  - ../../overlays/container
+
+oci:
+  repository: sunlightlinux/container-base
+  cmd: [/bin/bash]
+  env: [LANG=C.UTF-8]
+  labels:
+    org.opencontainers.image.source: https://github.com/sunlightlinux/sldist
+    org.opencontainers.image.vendor: Sunlight Linux

@@ -14,8 +14,13 @@
 //  4. the ISO: in the tools root, a squashfs of the root, a standalone
 //     GRUB for UEFI on a small FAT image, and xorriso.
 //
-// The output is <name>-<version>-<arch>.iso, a .sha256 beside it, and a
-// .manifest.json listing the kernel and every package in the image.
+// A container image ("oci") has no kernel and no boot: its root, built the
+// same way, is packed as the one layer of an OCI image, written as an OCI
+// archive that podman, skopeo and docker load.
+//
+// The output is <name>-<version>-<arch>.iso (or .oci.tar), a .sha256
+// beside it, and a .manifest.json listing the kernel (for an ISO) and
+// every package in the image.
 package build
 
 import (
@@ -55,11 +60,13 @@ type Options struct {
 
 // Manifest is written beside the image.
 type Manifest struct {
-	Name     string    `json:"name"`
-	Version  string    `json:"version"`
-	Arch     string    `json:"arch"`
-	Type     string    `json:"type"`
-	Kernel   string    `json:"kernel"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Arch    string `json:"arch"`
+	Type    string `json:"type"`
+	Kernel  string `json:"kernel,omitempty"`
+	// Ref is a container image's name, <repository>:<version>.
+	Ref      string    `json:"ref,omitempty"`
 	Built    time.Time `json:"built"`
 	Repos    []string  `json:"repos"`
 	Packages []Package `json:"packages"`
@@ -67,8 +74,8 @@ type Manifest struct {
 
 // Build builds img and returns the image's path.
 func Build(img *image.Image, o Options) (string, error) {
-	if img.Type != "iso" {
-		return "", fmt.Errorf("type %s: only iso is built", img.Type)
+	if img.Type != "iso" && img.Type != "oci" {
+		return "", fmt.Errorf("type %s: iso or oci", img.Type)
 	}
 	if os.Geteuid() != 0 {
 		return "", errors.New("the build must run as root: it installs packages into a root and uses chroot and bind mounts")
@@ -115,15 +122,63 @@ func Build(img *image.Image, o Options) (string, error) {
 	if err := r.configure(img, root); err != nil {
 		return "", err
 	}
-	kver, err := kernelVersion(root)
-	if err != nil {
-		return "", err
-	}
 	out, err := r.output("xbps-query", "-r", root, "-l")
 	if err != nil {
 		return "", err
 	}
 	pkgs, err := parsePackages(bytes.NewReader(out))
+	if err != nil {
+		return "", err
+	}
+	m := Manifest{
+		Name: img.Name, Version: img.Version, Arch: img.Arch, Type: img.Type,
+		Built: time.Now().UTC().Truncate(time.Second),
+		Repos: img.Repos, Packages: pkgs,
+	}
+	stem := filepath.Join(o.Out, img.FileStem())
+	var result string
+	if img.Type == "oci" {
+		m.Ref = img.Ref()
+		result = stem + ".oci.tar"
+		if err := r.buildOCI(img, root, work, m.Built, result); err != nil {
+			return "", err
+		}
+	} else {
+		result = stem + ".iso"
+		if m.Kernel, err = r.buildISO(img, root, tools, work, cache, o.Keys, repos, result); err != nil {
+			return "", err
+		}
+	}
+	if err := writeManifest(stem, m); err != nil {
+		return "", err
+	}
+	if err := writeSum(result); err != nil {
+		return "", err
+	}
+	r.logf("done: %s", result)
+	return result, nil
+}
+
+// buildOCI packs root as the one layer of an OCI image, at out.
+func (r *runner) buildOCI(img *image.Image, root, work string, created time.Time, out string) error {
+	// A mount left in the root would be packed with it.
+	if err := noMounts(root); err != nil {
+		return err
+	}
+	r.logf("layer: packing the root")
+	l, err := writeLayer(root, filepath.Join(work, "layer.tar.gz"), r.logf)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(l.path)
+	r.logf("layer: %s, %d bytes", l.digest, l.size)
+	return writeOCIArchive(img, l, created, out)
+}
+
+// buildISO makes the live initramfs and the tools root, and assembles the
+// ISO at iso. It returns the kernel's version.
+func (r *runner) buildISO(img *image.Image, root, tools, work, cache, keys string, repos []string, iso string) (string, error) {
+	kver, err := kernelVersion(root)
 	if err != nil {
 		return "", err
 	}
@@ -144,27 +199,13 @@ func Build(img *image.Image, o Options) (string, error) {
 	}
 
 	r.logf("tools root")
-	if err := r.installRoot(tools, cache, o.Keys, repos, toolPackages); err != nil {
+	if err := r.installRoot(tools, cache, keys, repos, toolPackages); err != nil {
 		return "", err
 	}
-	iso := filepath.Join(o.Out, img.FileStem()+".iso")
 	if err := r.assembleISO(img, root, tools, kver, initramfs, iso); err != nil {
 		return "", err
 	}
-
-	m := Manifest{
-		Name: img.Name, Version: img.Version, Arch: img.Arch, Type: img.Type,
-		Kernel: kver, Built: time.Now().UTC().Truncate(time.Second),
-		Repos: img.Repos, Packages: pkgs,
-	}
-	if err := writeManifest(iso, m); err != nil {
-		return "", err
-	}
-	if err := writeSum(iso); err != nil {
-		return "", err
-	}
-	r.logf("done: %s", iso)
-	return iso, nil
+	return kver, nil
 }
 
 // configure applies what the definition says on top of the packages.
@@ -214,12 +255,13 @@ func (r *runner) configure(img *image.Image, root string) error {
 	return removeAll(filepath.Join(root, "var/cache/xbps"))
 }
 
-func writeManifest(iso string, m Manifest) error {
+// writeManifest writes <stem>.manifest.json.
+func writeManifest(stem string, m Manifest) error {
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(trimExt(iso)+".manifest.json", append(data, '\n'), 0o644)
+	return os.WriteFile(stem+".manifest.json", append(data, '\n'), 0o644)
 }
 
 // writeSum writes <iso>.sha256 in sha256sum's format.
@@ -235,8 +277,4 @@ func writeSum(path string) error {
 	}
 	line := hex.EncodeToString(h.Sum(nil)) + "  " + filepath.Base(path) + "\n"
 	return os.WriteFile(path+".sha256", []byte(line), 0o644)
-}
-
-func trimExt(path string) string {
-	return path[:len(path)-len(filepath.Ext(path))]
 }
