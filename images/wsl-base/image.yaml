@@ -58,6 +58,18 @@ packages:
   - man-pages
   - man-db
 
+# Not unpacked: translations (the image has the C.UTF-8 locale only),
+# documentation, info pages (there is no info reader), and udev's
+# hardware database (slinit-services brings eudev, which does not run
+# under WSL). The manuals stay: man-db is here to read them. The patterns
+# go into the image's /etc/xbps.d too, so later installs leave out the
+# same files.
+noextract:
+  - /usr/share/locale/*
+  - /usr/share/doc/*
+  - /usr/share/info/*
+  - /usr/lib/udev/hwdb.d/*
+
 # xbps set up for the Sunlight mirror, then what makes it a WSL system.
 overlays:
   - ../../overlays/container

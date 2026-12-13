@@ -15,7 +15,7 @@ directory of their own. The build host needs `xbps` and nothing else.
 | [`live-minimal`](images/live-minimal/image.yaml) | ISO, UEFI | a console live medium: root logged in on the console, [slinstaller](https://github.com/sunlightlinux/slinstaller) started there |
 | [`live-kde-minimal`](images/live-kde-minimal/image.yaml) | ISO, UEFI | a KDE Plasma (Wayland) live medium with slinstaller's Minimal KDE packages: the user `live` logged in by SDDM, the installer in Konsole at login and in the menu |
 | [`container-base`](images/container-base/image.yaml) | OCI | the smallest useful Sunlight container: the base userland and xbps, set up for the Sunlight mirror and Void; no kernel, no init, no manuals or translations |
-| [`wsl-base`](images/wsl-base/image.yaml) | WSL | Sunlight Linux for the Windows Subsystem for Linux: the base userland, xbps, sudo and slinit as the service manager; the first shell creates the user |
+| [`wsl-base`](images/wsl-base/image.yaml) | WSL | Sunlight Linux for the Windows Subsystem for Linux: the base userland, xbps, sudo and slinit as the service manager; the first shell creates the user; no translations or udev hardware database |
 
 Files that more than one image needs are kept once, under `overlays/`:
 `live-console` (root logged in on the consoles, slinstaller started on
