@@ -1,0 +1,14 @@
+#!/bin/sh
+# run-installer — what the "Install Sunlight Linux" launcher runs in Konsole.
+# Konsole closes with the program it runs, so when slinstaller cannot start
+# (no disk to install to, for one) its message would vanish with the window.
+# Keep the window open until it has been read.
+sudo /usr/bin/slinstaller
+rc=$?
+if [ "$rc" -ne 0 ]; then
+	echo
+	echo "slinstaller exited with code $rc."
+	printf 'Press Enter to close this window. '
+	read -r _
+fi
+exit "$rc"
