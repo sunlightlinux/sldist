@@ -197,6 +197,10 @@ A key `sldist` does not know is an error, not something it ignores.
 gofmt -l . && go vet ./... && go test ./...
 ```
 
+The `Jenkinsfile` runs these on a Sunlight build machine for every branch
+and pull request, with `sldist check` and shellcheck on the overlays'
+scripts. It builds no image: a build runs as root, and the agents do not.
+
 The unit tests need neither root nor xbps. A build is tested by booting
 its ISO in QEMU with OVMF (UEFI firmware), by loading its container
 image with podman and running it, or by installing its `.wsl` with WSL.

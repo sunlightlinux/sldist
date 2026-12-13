@@ -1,3 +1,5 @@
+# shellcheck shell=dash
+# (Sourced by login shells: bash, or dash as sh. Both have local.)
 # Starts slinstaller once, on the console the boot entry chose with
 # sldist.installer=<tty> (tty1, ttyS0). The other consoles get a shell.
 # Leaving the installer leaves a root shell; `slinstaller` runs it again.
