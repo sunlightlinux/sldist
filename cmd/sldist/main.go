@@ -1,7 +1,7 @@
 // Command sldist builds Sunlight Linux images from their definitions.
 //
 //	sldist check [image-dir...]
-//	sldist build [-work dir] [-out dir] [-repo url]... image-dir
+//	sldist build [-work dir] [-out dir] [-keys dir] [-repo url]... image-dir
 //
 // An image directory holds image.yaml and what it names (an overlay).
 // check reads and checks definitions; with no arguments, every directory
@@ -26,7 +26,7 @@ var version = "dev"
 
 const usage = `usage:
   sldist check [image-dir...]
-  sldist build [-work dir] [-out dir] [-repo url]... image-dir
+  sldist build [-work dir] [-out dir] [-keys dir] [-repo url]... image-dir
   sldist version
 `
 
