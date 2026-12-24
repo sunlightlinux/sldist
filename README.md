@@ -32,6 +32,31 @@ started beside WSL's init, a `boot` with only the services the
 administrator enabled, the program that creates the user, sudo for
 wheel).
 
+## Published images
+
+The two live images are published on the Sunlight mirror, each with its
+checksum and its manifest:
+
+<https://repo-default.ionutnechita.ro/iso/>
+
+| File | What it is |
+|---|---|
+| `live-minimal-<version>-x86_64.iso` | the console live medium |
+| `live-kde-minimal-<version>-x86_64.iso` | the KDE Plasma live medium |
+| `<name>.iso.sha256` | the image's SHA-256, in `sha256sum` format |
+| `<name>.manifest.json` | the kernel, the repositories and every package in the image, with versions |
+
+```sh
+sha256sum -c live-minimal-2026.12.2-x86_64.iso.sha256
+```
+
+The checksum file comes from the same server as the image, so it shows
+a damaged download, not a replaced one; the images are not signed.
+What is there on a given day is in the listing: on 2026-12-24 it was
+version 2026.12.2 of both, built on 2026-12-19 with the kernel
+`7.3.0-lowlatency-sunlight-nf14` (from the manifests). The container
+and WSL images are not published there.
+
 ## Usage
 
 ```sh
