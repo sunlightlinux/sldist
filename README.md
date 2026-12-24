@@ -19,6 +19,9 @@ directory of their own. The build host needs `xbps` and nothing else.
 | [`container-base`](images/container-base/image.yaml) | OCI | the smallest useful Sunlight container: the base userland and xbps, set up for the Sunlight mirror and Void; no kernel, no init, no manuals or translations |
 | [`wsl-base`](images/wsl-base/image.yaml) | WSL | Sunlight Linux for the Windows Subsystem for Linux: the base userland, xbps, sudo and slinit as the service manager; the first shell creates the user; no translations or udev hardware database |
 
+The version of each image is in its `image.yaml`; `sldist check` prints
+it, as part of the name the built file will have.
+
 Files that more than one image needs are kept once, under `overlays/`:
 `live-console` (root logged in on the consoles, slinstaller started on
 the one the boot entry names), `live-kde` (SDDM's autologin, the
@@ -37,7 +40,19 @@ go build -o sldist ./cmd/sldist
 sudo ./sldist build images/live-minimal
 ```
 
-`build` runs as root on a Sunlight (or Void) machine: it installs into a
+`check` takes image directories too (`./sldist check images/container-base`)
+and prints one line for each definition that is good:
+
+```
+ok images/container-base: oci container-base-2026.12.0-x86_64, 21 packages
+```
+
+It needs neither root nor xbps. `sldist version` prints the version the
+binary was built with (`dev` for the plain `go build` above), and
+`sldist help` the three commands.
+
+`build` takes one image directory and prints the path of the image it
+made. It runs as root on a Sunlight (or Void) machine: it installs into a
 root directory, runs `chroot` and makes bind mounts. It writes to
 `./work` (the roots and a package cache kept between builds) and to
 `./out`:
@@ -48,13 +63,13 @@ root directory, runs `chroot` and makes bind mounts. It writes to
 | `<name>-<version>-<arch>.oci.tar` | a container image, as an OCI archive |
 | `<name>-<version>-<arch>.wsl` | a WSL distribution |
 | `….sha256` | its SHA-256, in `sha256sum`'s format |
-| `<name>-<version>-<arch>.manifest.json` | the kernel (of an ISO), the repositories and every package in the image, with versions |
+| `<name>-<version>-<arch>.manifest.json` | the kernel (of an ISO), the name a container image is loaded as, the repositories, the `noextract` patterns and every package in the image, with versions |
 
 | Flag | Default | |
 |---|---|---|
 | `-work` | `work` | work directory |
 | `-out` | `out` | output directory |
-| `-repo` | none | a repository searched ahead of the image's own, e.g. a mirror on the LAN; repeatable |
+| `-repo` | none | a repository searched ahead of the image's own, e.g. a mirror on the LAN: an http(s) URL or an absolute path; repeatable |
 | `-keys` | `/var/db/xbps/keys` | the xbps signing keys the build trusts; they are copied into the roots |
 
 The host's own repository configuration is ignored: an image is built
@@ -140,7 +155,8 @@ description: …
 type: iso                     # iso, oci or wsl
 version: "2026.12.0"          # a string; quote it
 arch: x86_64
-repos:                        # in order: xbps takes a package from the first that has it
+repos:                        # in order: xbps takes a package from the first that has it;
+                              # http(s) URLs or absolute paths
   - https://repo-default.ionutnechita.ro/current
   - https://repo-default.voidlinux.org/current
 packages: [sunlight-base, slinstaller, dracut]
@@ -153,7 +169,9 @@ overlays:                     # optional: directories copied over the root, in o
   - ../../overlays/live-console
 users:                        # optional: accounts, created after the overlays
   - name: live
-    groups: [wheel, audio, video]
+    fullname: Live User       # optional
+    groups: [wheel, audio, video]   # optional; each must exist in the image
+    shell: /bin/bash          # optional; /bin/bash by default
     password: empty           # empty or locked; a live medium has no secret to hold
 plasma:                       # optional, for a KDE Plasma image
   dark: true                  # Breeze Dark by default, as slinstaller sets it
